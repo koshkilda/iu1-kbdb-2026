@@ -1,0 +1,77 @@
+erDiagram
+    station ||--o{ unit : "размещает"
+    unit_kind ||--o{ unit : "тип"
+    unit ||--o{ sensor : "несёт"
+    sensor ||--o{ telemetry : "измеряет"
+    unit ||--o{ event : "порождает"
+    unit ||--o{ maintenance : "обслуживается"
+    engineer ||--o{ maintenance : "выполняет"
+    maintenance }o--o{ part : "расходует"
+    unit ||--o{ document : "описан"
+
+    station {
+        int id PK
+        text code UK
+        text name
+        text region
+    }
+    unit_kind {
+        text code PK
+        text name
+    }
+    unit {
+        int id PK
+        text code UK
+        int station_id FK
+        text kind FK
+        text model
+        date commissioned
+    }
+    sensor {
+        int id PK
+        text serial_no UK
+        int unit_id FK
+        text kind
+        text unit_of_measure
+    }
+    telemetry {
+        int sensor_id PK, FK
+        timestamptz ts PK
+        numeric value
+    }
+    event {
+        int id PK
+        int unit_id FK
+        timestamptz ts
+        text severity
+        text message
+    }
+    engineer {
+        int id PK
+        text tab_no UK
+        text full_name
+    }
+    maintenance {
+        int id PK
+        int unit_id FK
+        int engineer_id FK
+        timestamptz performed_at
+        text notes
+    }
+    part {
+        int id PK
+        text code UK
+        text name
+        text unit_of_measure
+    }
+    maintenance_part {
+        int maintenance_id PK, FK
+        int part_id PK, FK
+        int qty
+    }
+    document {
+        int id PK
+        int unit_id FK
+        text doc_type
+        text url
+    }
