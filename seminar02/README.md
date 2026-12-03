@@ -54,3 +54,75 @@ erDiagram
     engineer ||--o{ maintenance : "выполняет"
     maintenance }o--o{ part : "расходует"
     unit ||--o{ document : "описан"
+```
+
+## Атрибуты сущностей
+
+### station
+- `id` — суррогатный PK
+- `code` — естественный ключ (N, S, E)
+- `name` — название площадки
+- `region` — регион
+
+### unit
+- `id` — PK
+- `code` — естественный ключ (K-1, P-1)
+- `station_id` — FK на station (текущая площадка)
+- `kind` — FK на unit_kind (gpa, pump, cooler)
+- `model` — модель
+- `commissioned` — дата ввода
+- `created_at` — время создания записи
+
+### sensor
+- `id` — PK
+- `serial_no` — естественный ключ (TE-301)
+- `unit_id` — FK на unit
+- `kind` — CHECK (temp, vibration, pressure, load)
+- `unit_of_measure` — единица измерения
+
+### telemetry
+- `sensor_id` — FK на sensor, часть составного PK
+- `ts` — момент измерения, часть составного PK
+- `value` — числовое значение (numeric)
+
+### event
+- `id` — PK
+- `unit_id` — FK на unit
+- `ts` — время события
+- `severity` — CHECK (info, warning, alarm, unplanned_stop)
+- `message` — текст
+
+### maintenance
+- `id` — PK
+- `unit_id` — FK на unit
+- `engineer_id` — FK на engineer
+- `performed_at` — время выполнения
+- `notes` — примечания
+
+### engineer
+- `id` — PK
+- `tab_no` — табельный номер (естественный ключ)
+- `full_name` — ФИО
+
+### part
+- `id` — PK
+- `code` — код запчасти (естественный ключ)
+- `name` — название
+- `unit_of_measure` — единица
+
+### maintenance_part
+- `maintenance_id` — FK на maintenance, часть PK
+- `part_id` — FK на part, часть PK
+- `qty` — количество (numeric)
+
+### document
+- `id` — PK
+- `unit_id` — FK на unit
+- `doc_type` — CHECK (manual, certificate, drawing, report, other)
+- `url` — ссылка
+
+### unit_placement
+- `unit_id` — FK на unit, часть PK
+- `station_id` — FK на station
+- `valid_from` — начало интервала, часть PK
+- `valid_to` — конец интервала (null = по сей день) 

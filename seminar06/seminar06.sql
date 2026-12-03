@@ -86,3 +86,56 @@ select count(*) as all_orders from work_order;           -- student — супе
 -- уборка, чтобы политика не мешала задачам B1–B4 (не менять)
 drop policy if exists station_only on work_order;
 alter table work_order disable row level security;
+
+
+
+-- =====================================================================
+--  Проектная часть: главные запросы и планы
+-- =====================================================================
+set search_path = project;
+
+-- Запрос 1. Последние события по агрегату (страница диспетчера)
+-- Обслуживается индексом event_unit_ts_idx.
+explain (analyze, buffers, costs off)
+select id, ts, severity, message
+from event
+where unit_id = 'K-1'
+order by ts desc
+limit 20;
+
+-- Запрос 2. Телеметрия датчика за сутки
+-- Обслуживается telemetry_pkey (sensor_id, ts), B-дерево читается в обе стороны.
+explain (analyze, buffers, costs off)
+select ts, value
+from telemetry
+where sensor_id = 1
+  and ts >= '2025-09-02'::timestamptz
+  and ts <  '2025-09-03'::timestamptz
+order by ts;
+
+-- Запрос 3. Ремонты K-2 за июнь 2024
+-- Обслуживается maintenance_unit_performed_idx (unit_id, performed_at desc).
+-- План (EXPLAIN ANALYZE):
+--   Sort (actual time=0.385..0.410 rows=240 loops=1)
+--     Sort Key: performed_at DESC
+--     Sort Method: quicksort  Memory: 36kB
+--     ->  Bitmap Heap Scan on maintenance
+--           Recheck Cond: ((unit_id = 2) AND (performed_at >= ...) AND (performed_at < ...))
+--           ->  Bitmap Index Scan on maintenance_unit_performed_idx
+--                 Index Cond: ((unit_id = 2) AND (performed_at >= ...) AND (performed_at < ...))
+--   Execution Time: ~0.5 ms
+explain (analyze, buffers, costs off)
+select id, performed_at, engineer_id, notes
+from maintenance
+where unit_id = 2
+  and performed_at >= '2024-06-01'::timestamptz
+  and performed_at <  '2024-07-01'::timestamptz
+order by performed_at desc;
+
+-- Запрос 4. Агрегаты с последним размещением на площадке (история)
+explain (analyze, buffers, costs off)
+select u.id, u.code, up.station_id, up.valid_from
+from unit u
+join unit_placement up on up.unit_id = u.id
+where up.valid_to is null
+order by u.code;
