@@ -151,3 +151,56 @@
   - `create index if not exists maintenance_unit_performed_idx on maintenance (unit_id, performed_at desc);`
 - Применено через `make migrate` (вывод: `+ V3 indexes`), проверено `\di project.*` — 21 индекс, три новых на месте.
 - Обоснование: индексы под частые запросы проекта — телеметрия по датчику за период, события по агрегату, ремонты по агрегату. Композитные, с `desc` по времени, чтобы `ORDER BY ... DESC LIMIT` шёл по индексу без сортировки.
+
+## Проект: главные запросы и планы
+
+Три запроса под частые сценарии проекта, `EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)`.
+
+### Запрос 1. Последние события агрегата K-1 (unit_id=1)
+explain (analyze, buffers, costs off)
+select id, ts, severity, message from event
+where unit_id = 1 order by ts desc limit 20;
+
+План:
+Limit (actual time=0.037..0.043 rows=20 loops=1)
+Buffers: shared hit=3
+-> Index Scan using event_unit_ts_idx on event (actual time=0.034..0.039 rows=20 loops=1)
+Index Cond: (unit_id = 1)
+Execution Time: 0.102 ms
+
+Обслуживается индексом `event_unit_ts_idx (unit_id, ts desc)`: фильтр по unit_id и обратный порядок по ts — один проход по индексу, без отдельной сортировки.
+
+### Запрос 2. Телеметрия датчика за сутки (sensor_id=1)
+explain (analyze, buffers, costs off)
+select ts, value from telemetry
+where sensor_id = 1
+and ts >= '2025-09-02'::timestamptz
+and ts < '2025-09-03'::timestamptz
+order by ts;
+
+План:
+Index Scan using telemetry_pkey on telemetry (actual time=0.034..2.096 rows=10002 loops=1)
+Index Cond: ((sensor_id = 1) AND (ts >= '2025-09-02') AND (ts < '2025-09-03'))
+Execution Time: 2.548 ms
+
+Обслуживается первичным ключом `telemetry_pkey (sensor_id, ts)` — отдельный индекс не нужен, B-дерево читается в обе стороны. (Ранее в V3 был дублирующий `telemetry_sensor_ts_idx`, в V4 удалён.)
+
+### Запрос 3. Ремонты K-2 за июнь 2024 (unit_id=2, диапазон дат)
+explain (analyze, buffers, costs off)
+select id, performed_at, engineer_id, notes from maintenance
+where unit_id = 2
+and performed_at >= '2024-06-01'::timestamptz
+and performed_at < '2024-07-01'::timestamptz
+order by performed_at desc;
+
+План:
+ort (actual time=0.385..0.410 rows=240 loops=1)
+Sort Key: performed_at DESC
+Sort Method: quicksort Memory: 36kB
+-> Bitmap Heap Scan on maintenance (actual time=0.097..0.178 rows=240 loops=1)
+Recheck Cond: ((unit_id = 2) AND (performed_at >= ...) AND (performed_at < ...))
+-> Bitmap Index Scan on maintenance_unit_performed_idx (actual time=0.072..0.072 rows=240 loops=1)
+Index Cond: ((unit_id = 2) AND (performed_at >= ...) AND (performed_at < ...))
+Execution Time: 0.557 ms
+
+Обслуживается `maintenance_unit_performed_idx (unit_id, performed_at desc)`. Планировщик выбрал `Bitmap Index Scan` (240 строк), потому что пакетное чтение heap дешевле постраничных прыжков по индексу. `Sort` остался — на 240 строках quicksort в памяти дешевле, чем отдельный индекс под `(unit_id, performed_at desc)` без диапазона.
