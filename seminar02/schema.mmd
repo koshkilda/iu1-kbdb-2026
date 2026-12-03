@@ -6,7 +6,8 @@ erDiagram
     unit ||--o{ event : "порождает"
     unit ||--o{ maintenance : "обслуживается"
     engineer ||--o{ maintenance : "выполняет"
-    maintenance }o--o{ part : "расходует"
+    maintenance ||--o{ maintenance_part : "содержит"
+    part        ||--o{ maintenance_part : "используется в"
     unit ||--o{ document : "описан"
 
     station {
